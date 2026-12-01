@@ -45,18 +45,21 @@ const fail = (msg) => {
 };
 
 const LOCAL_DEFAULTS = { voices: [], threshold: 0.85, multi: false, style: 'jump', jump: 10 };
-const SESSION_DEFAULTS = { status: 'idle', marks: {} };
+const SESSION_DEFAULTS = { status: 'idle', marks: {}, tabId: null };
 const localDefault = (k) => (k === 'voices' ? [] : LOCAL_DEFAULTS[k]);
 const sessionDefault = (k) => (k === 'marks' ? {} : SESSION_DEFAULTS[k]);
 const localState = { ...LOCAL_DEFAULTS, voices: [] };
 const sessionState = { ...SESSION_DEFAULTS, marks: {} };
+let hereTabId = null; // the tab this popup was opened on
 
 function show() {
   const { voices, threshold, multi, style, jump } = localState;
-  const { status, marks } = sessionState;
+  const { status, marks, tabId } = sessionState;
   const ticked = voices.filter((v) => v.skip).map(voiceName);
   $('voice').textContent = ticked.length ? ticked.join(', ') : t('none');
-  $('status').textContent = translate(status);
+  // One session at a time: Start/Enroll here would stop the one running in the other tab.
+  const elsewhere = hereTabId != null && tabId != null && tabId !== hereTabId && /live|busy/.test(stateOf(status));
+  $('status').textContent = translate(status) + (elsewhere ? ` · ${t('otherTab')}` : '');
   $('statusbox').dataset.state = stateOf(status);
   $('thr').value = threshold;
   $('thrv').textContent = (+threshold).toFixed(2);
@@ -100,7 +103,7 @@ function showVoices() {
 async function init() {
   const [localData, sessionData] = await Promise.all([
     chrome.storage.local.get(['voices', 'threshold', 'multi', 'style', 'jump']),
-    chrome.storage.session.get(['status', 'marks']),
+    chrome.storage.session.get(['status', 'marks', 'tabId']),
   ]);
   for (const k of Object.keys(LOCAL_DEFAULTS)) {
     localState[k] = localData?.[k] ?? localDefault(k);
@@ -110,7 +113,10 @@ async function init() {
   }
   show();
   showVoices();
-  const info = await activeTab().then(videoTime).catch(() => null);
+  const tab = await activeTab().catch(() => null);
+  hereTabId = tab?.id ?? null;
+  show();
+  const info = await videoTime(tab).catch(() => null);
   if (info?.videoId && sessionState.marks?.videoId && sessionState.marks.videoId !== info.videoId) {
     sessionState.marks = {};
     show();

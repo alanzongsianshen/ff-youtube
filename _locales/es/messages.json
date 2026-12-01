@@ -133,5 +133,8 @@
   },
   "mergeInto": {
     "message": "Combinar con…"
+  },
+  "otherTab": {
+    "message": "activo en otra pestaña"
   }
 }

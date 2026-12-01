@@ -133,5 +133,8 @@
   },
   "mergeInto": {
     "message": "Merge into…"
+  },
+  "otherTab": {
+    "message": "running on another tab"
   }
 }

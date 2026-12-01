@@ -133,5 +133,8 @@
   },
   "mergeInto": {
     "message": "合并到…"
+  },
+  "otherTab": {
+    "message": "正在其他标签页运行"
   }
 }

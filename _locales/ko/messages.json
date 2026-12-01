@@ -133,5 +133,8 @@
   },
   "mergeInto": {
     "message": "병합 대상…"
+  },
+  "otherTab": {
+    "message": "다른 탭에서 실행 중"
   }
 }

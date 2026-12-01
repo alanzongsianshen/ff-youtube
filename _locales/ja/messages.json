@@ -133,5 +133,8 @@
   },
   "mergeInto": {
     "message": "統合先…"
+  },
+  "otherTab": {
+    "message": "別のタブで実行中"
   }
 }

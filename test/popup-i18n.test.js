@@ -333,4 +333,16 @@ function createPopupHarness({
   assert.equal(h.elements.get('statusbox').dataset.state, 'error');
 }
 
+// 3c. A live session on another tab is flagged; same tab or idle is not. (Harness active tab id is 7.)
+{
+  const hint = ` · ${locales.en.otherTab.message}`;
+  const h = createPopupHarness({ sessionInitial: { status: 'listening, score 0.91', tabId: 3 } });
+  await flush();
+  assert.ok(h.elements.get('status').textContent.endsWith(hint), 'live session on another tab shows the hint');
+  h.emitChange({ tabId: { newValue: 7 } }, 'session');
+  assert.ok(!h.elements.get('status').textContent.endsWith(hint), 'session on this tab shows no hint');
+  h.emitChange({ tabId: { newValue: 3 }, status: { newValue: 'stopped' } }, 'session');
+  assert.ok(!h.elements.get('status').textContent.endsWith(hint), 'stopped session elsewhere shows no hint');
+}
+
 console.log('popup-i18n test ok');
