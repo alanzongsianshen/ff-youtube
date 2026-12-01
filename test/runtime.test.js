@@ -208,10 +208,13 @@ assert.deepEqual(localStore.voices[1].embeddings, [[0, 1]]);
 await dispatchToSw({ to: 'sw', cmd: 'multi', on: false });
 assert.deepEqual(localStore.voices.map((v) => v.skip), [true, false], 'disabling multi keeps first ticked voice');
 
-await dispatchToSw({ to: 'sw', cmd: 'merge', fromId: 1, toId: 2 });
-assert.ok(Array.isArray(localStore.voices), 'merge completes cleanly via editVoices');
+await dispatchToSw({ to: 'sw', cmd: 'merge', fromId: 2, toId: 1 });
+assert.deepEqual(localStore.voices.map((v) => v.id), [1], 'merge combines voice 2 into voice 1');
+assert.deepEqual(localStore.voices[0].embeddings, [[1, 0], [0, 1]]);
+assert.equal(localStore.voices[0].seconds, 6);
 
-await dispatchToSw({ to: 'sw', cmd: 'delete', id: 2 });
+await dispatchToSw({ to: 'sw', type: 'enrolled', voices: [{ embedding: [0, 1], seconds: 3, clip: 'data:c' }] });
+await dispatchToSw({ to: 'sw', cmd: 'delete', id: 3 });
 assert.deepEqual(localStore.voices.map((v) => v.id), [1], 'delete removes target voice');
 
 // 3. videoChanged clears marks in chrome.storage.session

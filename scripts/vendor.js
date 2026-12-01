@@ -1,5 +1,5 @@
 // MV3 blocks remote code, so ship transformers.js and the ORT wasm inside the extension.
-import { cpSync, existsSync, mkdirSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -50,7 +50,13 @@ export function ensureVendor(rootDir = DEFAULT_ROOT) {
     }
     const name = rel.split('/').pop();
     const dest = join(vendorDir, name);
-    cpSync(src, dest);
+    const unchanged =
+      existsSync(dest) &&
+      statSync(dest).size === statSync(src).size &&
+      readFileSync(dest).equals(readFileSync(src));
+    if (!unchanged) {
+      cpSync(src, dest);
+    }
     copied.push(dest);
   }
   return { vendorDir, files: copied };
