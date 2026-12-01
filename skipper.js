@@ -47,7 +47,8 @@ export function createSkipper({ embed, targets, threshold, ff, onScore = () => {
       if (bursting || stopped) return; // burst audio is muted/garbled, drop it
       chunks.push(chunk); len += chunk.length;
       if (busy || len < WIN) return;
-      const x = concat(chunks); chunks = []; len = 0;
+      // Audio queued during a slow embed is stale; judge only the latest window so inference time can't snowball.
+      const x = concat(chunks).subarray(-WIN); chunks = []; len = 0;
       if (rms(x) < GATE) return onScore(null);
       busy = true;
       let score;

@@ -7,8 +7,9 @@ const send = (m) => chrome.runtime.sendMessage({ to: 'sw', ...m });
 let session = null, hooks = null; // hooks: begin/finish of a marked-range enrollment
 const end = (text = 'stopped') => { session?.stop(); session = null; send({ type: 'stopped', text }); };
 
-chrome.runtime.onMessage.addListener((m) => {
+chrome.runtime.onMessage.addListener((m, _, reply) => {
   if (m.to !== 'offscreen') return;
+  reply(); // ack receipt, so the sender's promise rejects only when this doc isn't listening
   if (m.cmd === 'begin' || m.cmd === 'finish') return hooks?.[m.cmd]();
   start(m).catch((e) => end(`error: ${e.message ?? e}`));
 });

@@ -5,7 +5,8 @@ Chrome extension (MV3). It fast-forwards YouTube while an enrolled voice is spea
 ## Setup
 
     npm install      # also copies transformers.js + ORT wasm into vendor/
-    npm test         # state-machine test + model check (downloads ~100MB once)
+    npm test             # state-machine test (offline)
+    npm run test:model   # model check (downloads ~100MB once)
 
 In Chrome, open `chrome://extensions`, turn on Developer mode, click **Load unpacked**, and pick this folder.
 

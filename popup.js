@@ -5,7 +5,10 @@ for (const el of document.querySelectorAll('[data-i18n-title]')) el.title = t(el
 
 const fmt = (s) => (s == null ? '–' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
 const activeTab = async () => (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
-const videoTime = (tab) => chrome.tabs.sendMessage(tab.id, { type: 'time' });
+const videoPos = (tab) => chrome.tabs.sendMessage(tab.id, { type: 'time' }); // { t, vid }
+// Marks belong to one video; ones saved on another video are ignored.
+const here = activeTab().then(videoPos).catch(() => null);
+const marksFor = (marks, pos) => (pos && marks.vid === pos.vid ? marks : {});
 const toSw = (m) => chrome.runtime.sendMessage({ to: 'sw', ...m }); // sw.js is the only writer of voices
 const voiceName = (v) => v.name ?? t('voiceN', [v.id]);
 
@@ -35,7 +38,8 @@ const fail = (msg) => {
 async function show() {
   const { voices = [], threshold = 0.85, multi = false, style = 'jump', jump = 10 } =
     await chrome.storage.local.get(['voices', 'threshold', 'multi', 'style', 'jump']);
-  const { status = 'idle', marks = {} } = await chrome.storage.session.get(['status', 'marks']);
+  const { status = 'idle', marks: all = {} } = await chrome.storage.session.get(['status', 'marks']);
+  const marks = marksFor(all, await here);
   const ticked = voices.filter((v) => v.skip).map(voiceName);
   $('voice').textContent = ticked.length ? ticked.join(', ') : t('none');
   $('status').textContent = translate(status);
@@ -81,9 +85,9 @@ $('multi').onchange = () => toSw({ cmd: 'multi', on: $('multi').checked });
 // The popup closes when the user clicks the page; marks live in session storage so they survive that.
 async function mark(key) {
   try {
-    const s = await videoTime(await activeTab());
+    const pos = await videoPos(await activeTab());
     const { marks = {} } = await chrome.storage.session.get('marks');
-    await chrome.storage.session.set({ marks: { ...marks, [key]: s } });
+    await chrome.storage.session.set({ marks: { ...marksFor(marks, pos), vid: pos.vid, [key]: pos.t } });
   } catch {
     fail(t('stNoYT'));
   }
@@ -98,8 +102,10 @@ async function run(cmd) {
   try {
     let range;
     if (cmd === 'enroll') {
-      const { marks = {} } = await chrome.storage.session.get('marks');
-      const start = marks.start ?? (await videoTime(tab));
+      const pos = await videoPos(tab).catch(() => { throw new Error(t('stNoYT')); });
+      const { marks: all = {} } = await chrome.storage.session.get('marks');
+      const marks = marksFor(all, pos);
+      const start = marks.start ?? pos.t;
       const end = marks.end ?? start + +$('sec').value;
       if (!(end - start >= 3)) throw new Error(t('stRange'));
       range = { start, end };

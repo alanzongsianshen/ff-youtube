@@ -43,7 +43,8 @@ async function handle(m, sender) {
         });
       }
       await chrome.storage.session.set({ tabId: m.tabId, mode: m.cmd });
-      chrome.runtime.sendMessage({ ...m, to: 'offscreen', targets, threshold, style, jump });
+      chrome.runtime.sendMessage({ ...m, to: 'offscreen', targets, threshold, style, jump })
+        .catch((e) => stop(`error: ${e.message ?? e}`));
       return chrome.action.setBadgeText({ text: m.cmd === 'start' ? 'ON' : 'REC' });
     }
     case 'stop':

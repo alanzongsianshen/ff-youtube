@@ -45,7 +45,22 @@ await sk2.push(loud(-0.5));
 assert.deepEqual(multi, [true], 'any of several target voices starts a burst');
 sk2.stop();
 
-const noisy = (base) => base.map((x) => x + (Math.random() - 0.5) * 0.4);
+const lens = [];
+let release;
+const sk3 = createSkipper({
+  embed: (x) => { lens.push(x.length); return new Promise((r) => (release = () => r([0, 1]))); },
+  targets: [[1, 0]], threshold: 0.85, ff: () => {},
+});
+const p1 = sk3.push(loud(0.5)); // model busy from here
+await sk3.push(loud(0.5));
+await sk3.push(loud(0.5));
+release(); await p1;
+const p2 = sk3.push(loud(0.5)); // 3 windows queued
+release(); await p2;
+assert.deepEqual(lens, [WIN, WIN], 'backlog from a slow embed is trimmed to the latest window');
+sk3.stop();
+
+const noisy =(base) => base.map((x) => x + (Math.random() - 0.5) * 0.4);
 const vs = [[1, 0, 0], [0, 1, 0], [1, 0, 0], [1, 0, 0], [0, 1, 0]].map(noisy);
 const cs = clusterVoices(vs);
 assert.deepEqual(cs.map((c) => c.idx), [[0, 2, 3], [1, 4]], 'two voices, biggest first');

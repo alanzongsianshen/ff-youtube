@@ -38,7 +38,7 @@ function record(v, { start, end }) {
     if (!rec) return;
     v.addEventListener('timeupdate', rec.onTime);
     v.addEventListener('pause', rec.onPause);
-    v.play();
+    v.play().catch(() => endRecording(true));
     chrome.runtime.sendMessage({ to: 'sw', type: 'rangeStarted' });
   }, { once: true });
   v.currentTime = start;
@@ -46,7 +46,7 @@ function record(v, { start, end }) {
 
 chrome.runtime.onMessage.addListener((m, _, reply) => {
   const v = video();
-  if (m.type === 'time') return reply(v?.currentTime);
+  if (m.type === 'time') return reply({ t: v?.currentTime, vid: new URLSearchParams(location.search).get('v') ?? location.pathname });
   if (m.type === 'stop') {
     endRecording(false);
     return restore();
@@ -57,9 +57,16 @@ chrome.runtime.onMessage.addListener((m, _, reply) => {
     return reply(true);
   }
   if (m.type === 'ff') {
+    reply(true); // ack, so sw.js's "reload the tab" catch fires only when this script is missing
     if (!m.on) return restore();
-    // ponytail: fixed-step jump, may overshoot into the next speaker; a scanned timeline could jump to the segment end.
-    if (m.style === 'jump') return void (v.currentTime = Math.min(v.currentTime + m.jump, v.duration - 1));
+    if (document.querySelector('.ad-showing')) return; // the <video> is playing an ad; don't seek or speed it
+    if (m.style === 'jump') {
+      // ponytail: fixed-step jump, may overshoot into the next speaker; a scanned timeline could jump to the segment end.
+      // duration is NaN before metadata loads (setting NaN throws), Infinity on live streams (min still works).
+      const to = Math.min(v.currentTime + m.jump, v.duration - 1);
+      if (to > v.currentTime) v.currentTime = to; // near the end, don't seek backwards
+      return;
+    }
     saved ??= { rate: v.playbackRate, muted: v.muted };
     v.playbackRate = m.style === 'fast8' ? 8 : 16;
     v.muted = true;
