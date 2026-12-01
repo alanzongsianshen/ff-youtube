@@ -5,6 +5,11 @@
   "version": "0.1.0",
   "description": "__MSG_extDesc__",
   "permissions": ["tabCapture", "offscreen", "storage", "unlimitedStorage", "activeTab"],
+  "commands": {
+    "mark-start": { "suggested_key": { "default": "Alt+Shift+S" }, "description": "Mark start time on current YouTube video" },
+    "mark-end": { "suggested_key": { "default": "Alt+Shift+E" }, "description": "Mark end time on current YouTube video" },
+    "toggle-skip": { "suggested_key": { "default": "Alt+Shift+K" }, "description": "Stop or start skipping on current YouTube tab" }
+  },
   "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
   "action": { "default_popup": "popup.html", "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" } },
   "background": { "service_worker": "sw.js", "type": "module" },
