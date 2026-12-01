@@ -271,4 +271,23 @@ for (let c = 0; c < posted.length; c++) {
   for (let i = 0; i < 2048; i++) assert.equal(data[i], c * 2048 + i, 'sequential sample preserved');
 }
 
+// --- Slow embed: backlog is dropped, the newest window is judged ---
+const seen = [];
+let release;
+const skSlow = createSkipper({
+  vad: async (x) => x,
+  embed: (x) => { seen.push([x[0], x.length]); return new Promise((r) => (release = () => r([0, 1]))); },
+  targets: [[1, 0]], threshold: 0.85, ff: () => {},
+});
+const p1 = skSlow.push(loud(0.1)); // model busy from here
+await sleep(0);
+await skSlow.push(loud(0.2));
+await skSlow.push(loud(0.3));
+release(); await p1;
+const p2 = skSlow.push(loud(0.4)); // 0.2, 0.3, 0.4 queued
+await sleep(0);
+release(); await p2;
+assert.deepEqual(seen, [[Math.fround(0.1), WIN], [Math.fround(0.4), WIN]], 'after a slow embed the newest window is judged, not the backlog');
+skSlow.stop();
+
 console.log('skipper test ok');

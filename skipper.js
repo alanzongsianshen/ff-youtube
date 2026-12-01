@@ -104,9 +104,11 @@ export function createSkipper({ embed, vad = defaultVad, targets = [], threshold
       chunks.push(chunk); len += chunk.length;
       if (busy || len < WIN) return;
       const full = concat(chunks);
-      const x = full.subarray(0, WIN);
+      // Audio queued during a slow embed is stale: judge the newest window and keep only the overlap
+      // the next hop needs, so lag and memory stay bounded when inference is slower than one hop.
+      const x = full.subarray(-WIN);
       const step = Math.max(1, Math.min(hop, WIN));
-      const rem = full.subarray(step);
+      const rem = full.subarray(full.length - WIN + step);
       chunks = rem.length ? [rem] : [];
       len = rem.length;
       if (!targets.length) { streak = 0; return; }
