@@ -1,7 +1,20 @@
 // YouTube DOM side. Re-queries <video> each time: YouTube is an SPA.
 const video = () => document.querySelector('video.html5-main-video') ?? document.querySelector('video');
+const isAd = () => Boolean(document.querySelector('.ad-showing'));
 let saved = null; // user's rate/mute before a fast-forward burst
 let rec = null; // active marked-range recording
+
+function jumpTarget(v, step) {
+  if (!Number.isFinite(v.currentTime) || !(step > 0)) return null;
+  const end = Number.isFinite(v.duration)
+    ? v.duration
+    : v.seekable?.length
+      ? v.seekable.end(v.seekable.length - 1)
+      : NaN;
+  if (!Number.isFinite(end)) return null;
+  const target = Math.min(v.currentTime + step, end - 1);
+  return target > v.currentTime ? target : null;
+}
 
 function restore() {
   const v = video();
@@ -29,7 +42,7 @@ function endRecording(notify) {
 function record(v, { start, end }) {
   endRecording(false);
   rec = { v, rate: v.playbackRate, muted: v.muted };
-  rec.onTime = () => v.currentTime >= end && endRecording(true);
+  rec.onTime = () => (isAd() || v.currentTime >= end) && endRecording(true);
   rec.onPause = () => endRecording(true);
   v.pause();
   v.playbackRate = 1;
@@ -46,20 +59,25 @@ function record(v, { start, end }) {
 
 chrome.runtime.onMessage.addListener((m, _, reply) => {
   const v = video();
-  if (m.type === 'time') return reply(v?.currentTime);
+  if (m.type === 'time') return reply(!isAd() && Number.isFinite(v?.currentTime) ? v.currentTime : undefined);
   if (m.type === 'stop') {
     endRecording(false);
     return restore();
   }
   if (!v) return reply(false);
   if (m.type === 'record') {
+    if (isAd()) return reply(false);
     record(v, m);
     return reply(true);
   }
   if (m.type === 'ff') {
-    if (!m.on) return restore();
+    if (!m.on || isAd()) return restore();
     // ponytail: fixed-step jump, may overshoot into the next speaker; a scanned timeline could jump to the segment end.
-    if (m.style === 'jump') return void (v.currentTime = Math.min(v.currentTime + m.jump, v.duration - 1));
+    if (m.style === 'jump') {
+      const t = jumpTarget(v, m.jump);
+      if (t != null) v.currentTime = t;
+      return;
+    }
     saved ??= { rate: v.playbackRate, muted: v.muted };
     v.playbackRate = m.style === 'fast8' ? 8 : 16;
     v.muted = true;
