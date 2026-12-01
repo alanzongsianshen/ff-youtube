@@ -36,7 +36,7 @@
     "message": "Detener"
   },
   "footer": {
-    "message": "Marca un tramo donde habla la persona (sin marcas = desde ahora). El registro lo reproduce y lo separa en voces; escucha cada muestra, ponle nombre y marca la(s) que quieres saltar. Los cambios se aplican al volver a empezar."
+    "message": "Marca un tramo donde habla la persona (sin marcas = desde ahora). El registro lo reproduce y lo separa en voces; escucha cada muestra, ponle nombre y marca la(s) que quieres saltar. El umbral, el modo de salto y las voces marcadas se aplican de inmediato."
   },
   "speechSeconds": {
     "message": "$1 s de voz"
@@ -124,6 +124,15 @@
   },
   "styleFast8": {
     "message": "Avance rápido 8×"
+  },
+  "styleAdaptive": {
+    "message": "Salto adaptativo"
+  },
+  "stLoadingPct": {
+    "message": "Cargando modelo ($1%)…"
+  },
+  "mergeInto": {
+    "message": "Combinar con…"
   },
   "otherTab": {
     "message": "activo en otra pestaña"

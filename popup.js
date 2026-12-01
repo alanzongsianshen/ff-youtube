@@ -5,16 +5,26 @@ for (const el of document.querySelectorAll('[data-i18n-title]')) el.title = t(el
 
 const fmt = (s) => (s == null ? '–' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
 const activeTab = async () => (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
-const videoTime = (tab) => chrome.tabs.sendMessage(tab.id, { type: 'time' });
+const videoTime = async (tab) => {
+  if (!tab) return null;
+  const res = await chrome.tabs.sendMessage(tab.id, { type: 'time' });
+  if (typeof res === 'number') {
+    return Number.isFinite(res) ? { time: res, videoId: null, duration: null } : null;
+  }
+  if (res && typeof res === 'object') {
+    const time = typeof res.time === 'number' && Number.isFinite(res.time) ? res.time : null;
+    const duration = typeof res.duration === 'number' && Number.isFinite(res.duration) ? res.duration : null;
+    return { time, videoId: res.videoId ?? null, duration };
+  }
+  return null;
+};
 const toSw = (m) => chrome.runtime.sendMessage({ to: 'sw', ...m }); // sw.js is the only writer of voices
 const voiceName = (v) => v.name ?? t('voiceN', [v.id]);
-// Enrollment replays the range at 1x and buffers it in the offscreen doc (~64 KB/s); cap long or mistaken ranges.
-const MAX_ENROLL = 120;
 
 // sw.js/offscreen.js emit English status text (offscreen docs have no chrome.i18n); translate known patterns here.
 const STATUS = [
   [/^idle$/, 'stIdle'], [/^stopped$/, 'stStopped'], [/^tick a voice to skip first$/, 'stTickFirst'], [/^reload the YouTube tab/, 'stReload'],
-  [/^loading model/, 'stLoading'], [/^recording ([\d:]+)–([\d:]+)/, 'stRecording'], [/^listening \(quiet\)$/, 'stQuiet'],
+  [/^loading model \((\d+)%\)/, 'stLoadingPct'], [/^loading model/, 'stLoading'], [/^recording ([\d:]+)–([\d:]+)/, 'stRecording'], [/^listening \(quiet\)$/, 'stQuiet'],
   [/^listening, score (\S+)$/, 'stScore'], [/^listening on new video$/, 'stNewVideo'], [/^found (\d+) voice/, 'stFound'],
   [/^enrollment cancelled/, 'stCancelled'], [/^no video on this tab$/, 'stNoVideo'], [/^(?:model )?error: (.*)$/s, 'stError'],
 ];
@@ -34,14 +44,21 @@ const fail = (msg) => {
   $('statusbox').dataset.state = 'error';
 };
 
-async function show() {
-  const { voices = [], threshold = 0.85, multi = false, style = 'jump', jump = 10 } =
-    await chrome.storage.local.get(['voices', 'threshold', 'multi', 'style', 'jump']);
-  const { status = 'idle', marks = {}, tabId } = await chrome.storage.session.get(['status', 'marks', 'tabId']);
+const LOCAL_DEFAULTS = { voices: [], threshold: 0.85, multi: false, style: 'jump', jump: 10 };
+const SESSION_DEFAULTS = { status: 'idle', marks: {}, tabId: null };
+const localDefault = (k) => (k === 'voices' ? [] : LOCAL_DEFAULTS[k]);
+const sessionDefault = (k) => (k === 'marks' ? {} : SESSION_DEFAULTS[k]);
+const localState = { ...LOCAL_DEFAULTS, voices: [] };
+const sessionState = { ...SESSION_DEFAULTS, marks: {} };
+let hereTabId = null; // the tab this popup was opened on
+
+function show() {
+  const { voices, threshold, multi, style, jump } = localState;
+  const { status, marks, tabId } = sessionState;
   const ticked = voices.filter((v) => v.skip).map(voiceName);
   $('voice').textContent = ticked.length ? ticked.join(', ') : t('none');
   // One session at a time: Start/Enroll here would stop the one running in the other tab.
-  const elsewhere = /live|busy/.test(stateOf(status)) && tabId !== (await activeTab())?.id;
+  const elsewhere = hereTabId != null && tabId != null && tabId !== hereTabId && /live|busy/.test(stateOf(status));
   $('status').textContent = translate(status) + (elsewhere ? ` · ${t('otherTab')}` : '');
   $('statusbox').dataset.state = stateOf(status);
   $('thr').value = threshold;
@@ -49,12 +66,12 @@ async function show() {
   $('multi').checked = multi;
   $('style').value = style;
   $('jump').value = jump;
-  $('jumpRow').hidden = style !== 'jump';
+  $('jumpRow').hidden = style !== 'jump' && style !== 'adaptive';
   $('ms').textContent = fmt(marks.start);
   $('me').textContent = fmt(marks.end);
 }
-async function showVoices() {
-  const { voices = [] } = await chrome.storage.local.get('voices');
+function showVoices() {
+  const { voices } = localState;
   $('voices').replaceChildren(...voices.map((v) => {
     const skip = Object.assign(document.createElement('input'), { type: 'checkbox', checked: v.skip, title: t('skipThis') });
     skip.onchange = () => toSw({ cmd: 'tick', id: v.id, on: skip.checked });
@@ -64,47 +81,119 @@ async function showVoices() {
     const del = Object.assign(document.createElement('button'), { textContent: '✕', title: t('deleteVoice') });
     del.onclick = () => toSw({ cmd: 'delete', id: v.id });
     const top = Object.assign(document.createElement('div'), { className: 'top' });
-    top.append(skip, name, meta, del);
+    if (voices.length > 1) {
+      const merge = document.createElement('select');
+      merge.append(Object.assign(document.createElement('option'), { value: '', textContent: t('mergeInto') }));
+      for (const other of voices) {
+        if (other.id === v.id) continue;
+        merge.append(Object.assign(document.createElement('option'), { value: String(other.id), textContent: voiceName(other) }));
+      }
+      merge.onchange = () => {
+        if (merge.value) toSw({ cmd: 'merge', fromId: v.id, toId: +merge.value });
+      };
+      top.append(skip, name, meta, merge, del);
+    } else {
+      top.append(skip, name, meta, del);
+    }
     const row = Object.assign(document.createElement('div'), { className: v.skip ? 'voice picked' : 'voice' });
     row.append(top, Object.assign(document.createElement('audio'), { controls: true, src: v.clip }));
     return row;
   }));
 }
-show();
-showVoices();
-chrome.storage.onChanged.addListener((changes) => {
+async function init() {
+  const [localData, sessionData] = await Promise.all([
+    chrome.storage.local.get(['voices', 'threshold', 'multi', 'style', 'jump']),
+    chrome.storage.session.get(['status', 'marks', 'tabId']),
+  ]);
+  for (const k of Object.keys(LOCAL_DEFAULTS)) {
+    localState[k] = localData?.[k] ?? localDefault(k);
+  }
+  for (const k of Object.keys(SESSION_DEFAULTS)) {
+    sessionState[k] = sessionData?.[k] ?? sessionDefault(k);
+  }
   show();
-  if (changes.voices) showVoices(); // not on status ticks: re-rendering would stop sample playback
+  showVoices();
+  const tab = await activeTab().catch(() => null);
+  hereTabId = tab?.id ?? null;
+  show();
+  const info = await videoTime(tab).catch(() => null);
+  if (info?.videoId && sessionState.marks?.videoId && sessionState.marks.videoId !== info.videoId) {
+    sessionState.marks = {};
+    show();
+    await chrome.storage.session.remove('marks');
+  }
+}
+init();
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local') {
+    for (const [k, { newValue }] of Object.entries(changes)) {
+      if (k in LOCAL_DEFAULTS) localState[k] = newValue ?? localDefault(k);
+    }
+  } else if (area === 'session') {
+    for (const [k, { newValue }] of Object.entries(changes)) {
+      if (k in SESSION_DEFAULTS) sessionState[k] = newValue ?? sessionDefault(k);
+    }
+  }
+  show();
+  if (area === 'local' && 'voices' in changes) showVoices(); // not on status ticks: re-rendering would stop sample playback
 });
 
-$('thr').oninput = () => chrome.storage.local.set({ threshold: +$('thr').value });
-$('style').onchange = () => chrome.storage.local.set({ style: $('style').value });
-$('jump').onchange = () => chrome.storage.local.set({ jump: Math.min(60, Math.max(3, +$('jump').value || 10)) });
+$('thr').oninput = () => {
+  localState.threshold = +$('thr').value;
+  $('thrv').textContent = localState.threshold.toFixed(2);
+  chrome.storage.local.set({ threshold: localState.threshold });
+};
+$('style').onchange = () => {
+  localState.style = $('style').value;
+  show();
+  chrome.storage.local.set({ style: localState.style });
+};
+$('jump').onchange = () => {
+  localState.jump = Math.min(60, Math.max(3, +$('jump').value || 10));
+  chrome.storage.local.set({ jump: localState.jump });
+};
 $('multi').onchange = () => toSw({ cmd: 'multi', on: $('multi').checked });
 
 // The popup closes when the user clicks the page; marks live in session storage so they survive that.
 async function mark(key) {
   try {
-    const s = await videoTime(await activeTab());
-    const { marks = {} } = await chrome.storage.session.get('marks');
-    await chrome.storage.session.set({ marks: { ...marks, [key]: s } });
+    const info = await videoTime(await activeTab());
+    if (!info || info.time == null) {
+      fail(t('stNoYT'));
+      return;
+    }
+    const marks = sessionState.marks || {};
+    const next = marks.videoId && marks.videoId !== info.videoId
+      ? { videoId: info.videoId, [key]: info.time }
+      : { ...marks, videoId: info.videoId, [key]: info.time };
+    sessionState.marks = next;
+    await chrome.storage.session.set({ marks: next });
   } catch {
     fail(t('stNoYT'));
   }
 }
 $('markStart').onclick = () => mark('start');
 $('markEnd').onclick = () => mark('end');
-$('clearMarks').onclick = () => chrome.storage.session.remove('marks');
+$('clearMarks').onclick = () => {
+  sessionState.marks = {};
+  show();
+  return chrome.storage.session.remove('marks');
+};
 
 // Opening the popup grants activeTab, which tabCapture needs; there is no auto-start on page load.
 async function run(cmd) {
-  const tab = await activeTab();
   try {
+    const tab = await activeTab();
+    if (!tab) throw new Error(t('stNoYT'));
     let range;
     if (cmd === 'enroll') {
-      const { marks = {} } = await chrome.storage.session.get('marks');
-      const start = marks.start ?? (await videoTime(tab));
-      const end = Math.min(marks.end ?? start + +$('sec').value, start + MAX_ENROLL);
+      const info = await videoTime(tab).catch(() => null);
+      if (!info || info.time == null) throw new Error(t('stNoYT'));
+      const marks = sessionState.marks || {};
+      const validMarks = marks.videoId && marks.videoId !== info.videoId ? {} : marks;
+      const start = validMarks.start ?? info.time;
+      const rawEnd = validMarks.end ?? start + +$('sec').value;
+      const end = Math.min(rawEnd, start + 120, info.duration ?? Infinity);
       if (!(end - start >= 3)) throw new Error(t('stRange'));
       range = { start, end };
     }

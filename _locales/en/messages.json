@@ -36,7 +36,7 @@
     "message": "Stop"
   },
   "footer": {
-    "message": "Mark a range where the person speaks (no marks = from now). Enroll replays it and splits it into voices; play each sample, name it, and tick the one(s) to skip. Changes apply on next Start."
+    "message": "Mark a range where the person speaks (no marks = from now). Enroll replays it and splits it into voices; play each sample, name it, and tick the one(s) to skip. Threshold, skip style, and ticked voices apply immediately."
   },
   "speechSeconds": {
     "message": "$1s of speech"
@@ -124,6 +124,15 @@
   },
   "styleFast8": {
     "message": "Fast-forward 8×"
+  },
+  "styleAdaptive": {
+    "message": "Adaptive jump"
+  },
+  "stLoadingPct": {
+    "message": "Loading model ($1%)…"
+  },
+  "mergeInto": {
+    "message": "Merge into…"
   },
   "otherTab": {
     "message": "running on another tab"

@@ -4,7 +4,9 @@
   "type": "module",
   "scripts": {
     "postinstall": "node scripts/vendor.js",
-    "test": "node test/skipper.test.js && node test/model.check.js"
+    "test": "node test/skipper.test.js && node test/content.test.js && node test/popup-i18n.test.js && node test/runtime.test.js && node test/pack.test.js",
+    "test:model": "node test/model.check.js",
+    "pack": "node scripts/pack.js"
   },
   "dependencies": {
     "@huggingface/transformers": "4.3.1"
